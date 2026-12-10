@@ -3,6 +3,7 @@ import { applyPromiseDateToEvents, clearPromiseDateFromEvents, buildNextActionEv
 import { safeEmailAddress, buildMailto } from "./mailto";
 import SAMPLE_ROWS from "./sample";
 import { chaseCsv } from "./chaseCsv";
+import { summarisePayments, paymentLogCsv } from "./paymentLog";
 
 const API = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
 const SYMBOLS = { INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED " };
@@ -755,6 +756,29 @@ export default function App() {
 
   const csvOut = useMemo(() => rep ? chaseCsv(rep.priority) : "", [rep]);
 
+  // The payment log is the only thing this session still has after a payment
+  // is recorded, so it carries its own total, per-customer subtotal, download
+  // and copy text. All of it adds up what the user logged; none of it
+  // recalculates a bill or claims a verified receipt.
+  const paymentSummary = useMemo(() => summarisePayments(payments), [payments]);
+  const paymentCsv = useMemo(() => paymentLogCsv(payments), [payments]);
+  const paymentLogText = useMemo(() => {
+    if (!payments.length) return "";
+    const lines = payments.map((p) => "- " + (String(p.customer || "").trim() || "Customer not named")
+      + (p.invoice_no ? " / " + p.invoice_no : "") + ": " + money(p.amount, p.currency) + " received");
+    const totals = paymentSummary.totals.map((t) => "Total logged as received: " + money(t.total, t.currency));
+    return ["Payments logged this session (DueRise)", ...lines, ...totals,
+      "This adds up what I entered this session. It is not a verified receipt or a reconciled balance."].join("\n");
+  }, [payments, paymentSummary]);
+  const downloadPayments = () => {
+    const blob = new Blob([paymentCsv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "payments-logged-this-session.csv";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const download = () => {
     const blob = new Blob([csvOut], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -804,6 +828,20 @@ export default function App() {
           <h2>Payments recorded, balances not recalculated</h2>
           <p>Earlier totals, aging, customer balances and download/share are hidden because they do not include these payments. Further drafts for those bills are unavailable. This is a session log, not a reconciled ledger.</p>
           <ul>{payments.map((p, i) => <li key={i}>{p.customer}{p.invoice_no ? " / " + p.invoice_no : ""}: {money(p.amount, p.currency)} received</li>)}</ul>
+          {paymentSummary.totals.length ? <div className="payment-totals">
+            {paymentSummary.totals.map((t) => <div className="payment-total" key={t.currency}>
+              <span className="payment-total-value">{money(t.total, t.currency)}</span>
+              <span className="payment-total-label">logged as received in {plural(t.count, "payment", "payments")}</span>
+            </div>)}
+            {paymentSummary.customers.length > 1 ? <div className="payment-by-customer">
+              {paymentSummary.customers.map((c) => <span key={c.currency + "|" + c.customer}>{c.customer}: {money(c.total, c.currency)}</span>)}
+            </div> : null}
+          </div> : null}
+          <div className="head-actions payment-actions">
+            <button type="button" className="btn ghost sm" onClick={downloadPayments}>Download payment log</button>
+            <Copy text={paymentLogText} label="Copy payment log" />
+          </div>
+          <p className="hint">The total adds up the amounts you logged here. It does not change your original bill amounts and does not prove a payment cleared.</p>
           <p>The import and review inputs are locked to preserve this payment history. You can keep logging updates below. Recalculating is paused to avoid restoring old balances or counting payments twice. To calculate a new list, start a new session and enter only the balances still outstanding. Starting over clears this log.</p>
         </section> : null}
 
