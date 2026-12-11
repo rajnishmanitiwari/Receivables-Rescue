@@ -602,7 +602,9 @@ export default function App() {
   // Payment logs do not recalculate the original analysis. Retire its monetary
   // snapshots and keep this session's payment record even if inputs are edited.
   const [payments, setPayments] = useState([]);
-  const recordPayment = useCallback((payment) => setPayments((prev) => [...prev, payment]), []);
+  // Stamp the day the entry was made. It is when the user logged it, not a
+  // verified date the money arrived.
+  const recordPayment = useCallback((payment) => setPayments((prev) => [...prev, { ...payment, logged_on: localIso(new Date()) }]), []);
   const hasPayments = payments.length > 0;
   const [showPaste, setShowPaste] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -765,7 +767,8 @@ export default function App() {
   const paymentLogText = useMemo(() => {
     if (!payments.length) return "";
     const lines = payments.map((p) => "- " + (String(p.customer || "").trim() || "Customer not named")
-      + (p.invoice_no ? " / " + p.invoice_no : "") + ": " + money(p.amount, p.currency) + " received");
+      + (p.invoice_no ? " / " + p.invoice_no : "") + ": " + money(p.amount, p.currency) + " received"
+      + (p.logged_on ? " (logged " + p.logged_on + ")" : ""));
     const totals = paymentSummary.totals.map((t) => "Total logged as received: " + money(t.total, t.currency));
     return ["Payments logged this session (DueRise)", ...lines, ...totals,
       "This adds up what I entered this session. It is not a verified receipt or a reconciled balance."].join("\n");
@@ -827,11 +830,11 @@ export default function App() {
         {hasPayments ? <section className="card payment-record" aria-label="Payments recorded this session">
           <h2>Payments recorded, balances not recalculated</h2>
           <p>Earlier totals, aging, customer balances and download/share are hidden because they do not include these payments. Further drafts for those bills are unavailable. This is a session log, not a reconciled ledger.</p>
-          <ul>{payments.map((p, i) => <li key={i}>{p.customer}{p.invoice_no ? " / " + p.invoice_no : ""}: {money(p.amount, p.currency)} received</li>)}</ul>
+          <ul>{payments.map((p, i) => <li key={i}>{p.customer}{p.invoice_no ? " / " + p.invoice_no : ""}: {money(p.amount, p.currency)} received{p.logged_on ? " (logged " + p.logged_on + ")" : ""}</li>)}</ul>
           {paymentSummary.totals.length ? <div className="payment-totals">
             {paymentSummary.totals.map((t) => <div className="payment-total" key={t.currency}>
               <span className="payment-total-value">{money(t.total, t.currency)}</span>
-              <span className="payment-total-label">logged as received in {plural(t.count, "payment", "payments")}</span>
+              <span className="payment-total-label">logged as received in {plural(t.count, "payment", "payments")}{paymentSummary.totals.length === 1 && paymentSummary.bills ? " across " + plural(paymentSummary.bills, "bill", "bills") : ""}</span>
             </div>)}
             {paymentSummary.customers.length > 1 ? <div className="payment-by-customer">
               {paymentSummary.customers.map((c) => <span key={c.currency + "|" + c.customer}>{c.customer}: {money(c.total, c.currency)}</span>)}

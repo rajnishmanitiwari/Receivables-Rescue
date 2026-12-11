@@ -23,6 +23,7 @@ export function summarisePayments(payments) {
   const list = Array.isArray(payments) ? payments.filter(usable) : [];
   const totals = new Map();
   const customers = new Map();
+  const bills = new Set();
   for (const p of list) {
     const currency = String(p.currency || "INR");
     const amount = cleanAmount(p.amount);
@@ -36,10 +37,15 @@ export function summarisePayments(payments) {
     row.total += amount;
     row.count += 1;
     customers.set(key, row);
+    // A bill is only counted when the user gave it a reference; an unnamed
+    // payment is still money, it just cannot be tied to one bill.
+    const invoice = String(p.invoice_no == null ? "" : p.invoice_no).trim();
+    if (invoice) bills.add(currency + "|" + invoice);
   }
   const finish = (row) => ({ ...row, total: round2(row.total) });
   return {
     count: list.length,
+    bills: bills.size,
     totals: [...totals.values()].map(finish).sort((a, b) => b.total - a.total),
     customers: [...customers.values()].map(finish)
       .sort((a, b) => b.total - a.total || a.customer.localeCompare(b.customer)),
@@ -50,7 +56,7 @@ export function summarisePayments(payments) {
 // export so a customer name that looks like a formula stays inert in a sheet.
 export function paymentLogCsv(payments) {
   const list = Array.isArray(payments) ? payments.filter((p) => p && typeof p === "object") : [];
-  const head = "Customer,Invoice,Amount,Currency\n";
+  const head = "Customer,Invoice,Amount,Currency,Logged on\n";
   return head + list.map((p) => {
     const amount = cleanAmount(p.amount);
     return [
@@ -58,6 +64,7 @@ export function paymentLogCsv(payments) {
       csvText(p.invoice_no),
       amount === null ? "" : String(round2(amount)),
       csvText(p.currency || "INR"),
+      csvText(p.logged_on),
     ].join(",");
   }).join("\n");
 }

@@ -53,18 +53,29 @@ test("groups by customer within each currency and names an unnamed payer", () =>
 });
 
 test("tolerates a missing or malformed log", () => {
-  expect(summarisePayments(null)).toEqual({ count: 0, totals: [], customers: [] });
-  expect(summarisePayments([null, 42, "x"])).toEqual({ count: 0, totals: [], customers: [] });
+  expect(summarisePayments(null)).toEqual({ count: 0, bills: 0, totals: [], customers: [] });
+  expect(summarisePayments([null, 42, "x"])).toEqual({ count: 0, bills: 0, totals: [], customers: [] });
 });
 
 test("csv keeps one row per logged payment and marks formula-like text", () => {
   const csv = paymentLogCsv([
-    p(1000, { customer: "=cmd()", invoice_no: "INV,1" }),
+    p(1000, { customer: "=cmd()", invoice_no: "INV,1", logged_on: "2026-12-11" }),
     p(250.5, { customer: "Beta", invoice_no: "B-2", currency: "USD" }),
   ]);
   expect(csv.split("\n")).toEqual([
-    "Customer,Invoice,Amount,Currency",
-    '"[text] =cmd()","INV,1",1000,"INR"',
-    '"Beta","B-2",250.5,"USD"',
+    "Customer,Invoice,Amount,Currency,Logged on",
+    '"[text] =cmd()","INV,1",1000,"INR","2026-12-11"',
+    '"Beta","B-2",250.5,"USD",""',
   ]);
+});
+
+test("counts each referenced bill once and leaves unnamed payments out of the count", () => {
+  const s = summarisePayments([
+    p(1000, { invoice_no: "INV-1" }),
+    p(500, { invoice_no: "INV-1" }),
+    p(300, { invoice_no: "INV-2" }),
+    p(200, { invoice_no: "  " }),
+  ]);
+  expect(s.count).toBe(4);
+  expect(s.bills).toBe(2);
 });
