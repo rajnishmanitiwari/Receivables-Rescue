@@ -769,7 +769,8 @@ export default function App() {
     const lines = payments.map((p) => "- " + (String(p.customer || "").trim() || "Customer not named")
       + (p.invoice_no ? " / " + p.invoice_no : "") + ": " + money(p.amount, p.currency) + " received"
       + (p.logged_on ? " (logged " + p.logged_on + ")" : ""));
-    const totals = paymentSummary.totals.map((t) => "Total logged as received: " + money(t.total, t.currency));
+    const totals = paymentSummary.totals.map((t) => "Total logged as received: " + money(t.total, t.currency)
+      + (paymentSummary.totals.length === 1 && paymentSummary.bills ? " across " + plural(paymentSummary.bills, "bill", "bills") : ""));
     return ["Payments logged this session (DueRise)", ...lines, ...totals,
       "This adds up what I entered this session. It is not a verified receipt or a reconciled balance."].join("\n");
   }, [payments, paymentSummary]);
@@ -831,7 +832,7 @@ export default function App() {
           <h2>Payments recorded, balances not recalculated</h2>
           <p>Earlier totals, aging, customer balances and download/share are hidden because they do not include these payments. Further drafts for those bills are unavailable. This is a session log, not a reconciled ledger.</p>
           <ul>{payments.map((p, i) => <li key={i}>{p.customer}{p.invoice_no ? " / " + p.invoice_no : ""}: {money(p.amount, p.currency)} received{p.logged_on ? " (logged " + p.logged_on + ")" : ""}</li>)}</ul>
-          {paymentSummary.totals.length ? <div className="payment-totals">
+          {paymentSummary.totals.length ? <div className="payment-totals" aria-live="polite">
             {paymentSummary.totals.map((t) => <div className="payment-total" key={t.currency}>
               <span className="payment-total-value">{money(t.total, t.currency)}</span>
               <span className="payment-total-label">logged as received in {plural(t.count, "payment", "payments")}{paymentSummary.totals.length === 1 && paymentSummary.bills ? " across " + plural(paymentSummary.bills, "bill", "bills") : ""}</span>
@@ -841,10 +842,10 @@ export default function App() {
             </div> : null}
           </div> : null}
           <div className="head-actions payment-actions">
-            <button type="button" className="btn ghost sm" onClick={downloadPayments}>Download payment log</button>
+            <button type="button" className="btn ghost sm" onClick={downloadPayments}>Download payment log (CSV)</button>
             <Copy text={paymentLogText} label="Copy payment log" />
           </div>
-          <p className="hint">The total adds up the amounts you logged here. It does not change your original bill amounts and does not prove a payment cleared.</p>
+          <p className="hint">The total adds up the amounts you logged here. It does not change your original bill amounts and does not prove a payment cleared. The date beside each entry is when you logged it, not when the money arrived. The download marks formula-like text with [text]; that marker is part of the exported value.</p>
           <p>The import and review inputs are locked to preserve this payment history. You can keep logging updates below. Recalculating is paused to avoid restoring old balances or counting payments twice. To calculate a new list, start a new session and enter only the balances still outstanding. Starting over clears this log.</p>
         </section> : null}
 
