@@ -79,11 +79,61 @@ SUPPLEMENT_CLEAR_OPTOUT = [
  "please unsubscribe me",
 ]
 
+# Production finding, 12 Dec 2026: a clear opt-out written politely and at length was
+# classified "not understood", so the customer stayed in the chase list. These are pinned
+# verbatim from the reviewer's production check and the wording main listed as required.
+CLEAR_OPTOUTS_WIDENED = [
+ "Please stop emailing me about this invoice. We want to opt out of all reminders.",
+ "Stop. Do not contact us again. Opt out.",
+ "do not contact us again",
+ "stop calling me",
+ "stop messaging me about this",
+ "remove me from your list",
+ "please unsubscribe us",
+ "leave us alone",
+ "no further reminders please",
+ "we want to opt out of all reminders",
+ "stop all reminders",
+]
+# The same wording, but qualified or negated, must stay a human decision.
+STILL_NOT_OPTOUT_WIDENED = [
+ "dont email me, call me",
+ "stop sending reminders to my accountant",
+ "stop sending reminders to the old address",
+ "stop sending reminders on weekends",
+ "I will not opt out",
+ "we do not want to opt out",
+ "please do not stop sending reminders",
+]
+
 D = date(2026, 11, 18)
 INV = Invoice("X", 1000.0, D - timedelta(days=20))
 
 
 class T(unittest.TestCase):
+    def test_widened_clear_optouts(self):
+        for text in CLEAR_OPTOUTS_WIDENED:
+            self.assertEqual(classify_reply(text), Label.DONT_CONTACT, text)
+            self.assertIn("optout", reply_flags(text), text)
+
+    def test_widened_optouts_still_guarded(self):
+        for text in STILL_NOT_OPTOUT_WIDENED:
+            self.assertNotEqual(classify_reply(text), Label.DONT_CONTACT, text)
+            self.assertNotIn("optout", reply_flags(text), text)
+
+    def test_owner_recorded_optout_stops_chasing(self):
+        # The one-tap fallback for an ambiguous reply: the owner records that the
+        # customer asked them to stop. It must stop chasing and stay until a
+        # later explicit re-consent clears it.
+        a = next_action(INV, [Event(D, "optout")], D)
+        self.assertEqual(a.kind, Kind.STOP)
+        self.assertIn("opt-out", a.reason)
+        cleared = next_action(INV, [Event(D, "optout"), Event(D + timedelta(days=3), "reconsent")], D + timedelta(days=4))
+        self.assertNotEqual(cleared.kind, Kind.STOP)
+        # A re-consent recorded BEFORE the opt-out cannot clear it.
+        still = next_action(INV, [Event(D, "reconsent"), Event(D + timedelta(days=2), "optout")], D + timedelta(days=4))
+        self.assertEqual(still.kind, Kind.STOP)
+
     def test_supplement_not_optout(self):
         for text in SUPPLEMENT_NOT_OPTOUT:
             self.assertNotEqual(classify_reply(text), Label.DONT_CONTACT, text)
@@ -140,6 +190,23 @@ class T(unittest.TestCase):
             "number": "INV-1", "amount": 1000, "due": "2026-10-01",
             "events": [{"day": "2026-11-18", "type": "reply", "text": "stop contacting me"}]})
         self.assertEqual(r2.json()["kind"], "stop")
+
+    def test_one_tap_optout_reaches_the_api(self):
+        # The card's "They asked me to stop" button posts an owner-recorded optout event.
+        # The API must accept it, stop the chase, and refuse a future-dated one.
+        from fastapi.testclient import TestClient
+        import server
+        c = TestClient(server.app)
+        body = {"number": "INV-1", "amount": 1000, "due": "2026-10-01", "today": "2026-11-18",
+                "events": [{"day": "2026-11-10", "type": "sent", "tier": "firm"},
+                           {"day": "2026-11-15", "type": "reply", "text": "Thanks, noted"},
+                           {"day": "2026-11-18", "type": "optout"}]}
+        r = c.post("/api/next-action", json=body)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["kind"], "stop")
+        body["events"][-1]["day"] = "2026-12-01"
+        r2 = c.post("/api/next-action", json=body)
+        self.assertEqual(r2.status_code, 422)
 
 
 if __name__ == "__main__":

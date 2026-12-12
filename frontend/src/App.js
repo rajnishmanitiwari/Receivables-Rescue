@@ -15,6 +15,7 @@ const ACTIVITY_LABELS = {
   payment: "Payment received",
   resolved: "Marked as reviewed",
   reconsent: "New consent recorded",
+  optout: "Opt-out recorded",
 };
 
 const BLANK = { customer: "", invoice_no: "", amount: "", due_date: "", email: "", phone: "", confidence: "manual", date_assumed: false, date_assumed_reason: "", due_date_raw: "" };
@@ -392,6 +393,9 @@ export function FollowUp({ m, sender, company, currency, onDecision, onPlanState
   const promisedReply = [...events].reverse().find((e) => e.type === "reply" && e.promise_date);
 
   const present = decision ? KIND_PRESENT[decision.kind] || KIND_PRESENT.none : null;
+  const lastIsReply = !!(events.length && events[events.length - 1].type === "reply");
+  const replyUnclear = !!(decision && lastIsReply &&
+    (decision.kind === "human" || decision.kind === "draft"));
   return (
     <div className="followup">
       <div className="fu-head">
@@ -448,11 +452,28 @@ export function FollowUp({ m, sender, company, currency, onDecision, onPlanState
         (decision.kind === "human" && /dispute|not understood/.test(decision.reason || ""))) ? (
         <div className="fu-box">
           <span className="fu-suggest-text">
-            If you have looked into this yourself and closed it out, mark it reviewed (dated today).
+            {replyUnclear
+              ? "This reply was not clear enough to plan the next step. If the customer asked you to stop, record it here so nothing further goes out. If you have looked into this yourself and closed it out, mark it reviewed (dated today)."
+              : "If you have looked into this yourself and closed it out, mark it reviewed (dated today)."}
           </span>
           <span className="fu-suggest-actions">
+            {replyUnclear ? (
+              <button type="button" className="btn primary sm" disabled={busy}
+                onClick={() => log({ type: "optout" })}>They asked me to stop</button>
+            ) : null}
             <button type="button" className="btn ghost sm" disabled={busy}
               onClick={() => log({ type: "resolved" })}>I reviewed this</button>
+          </span>
+        </div>
+      ) : null}
+      {replyUnclear && !/dispute|not understood/.test(decision.reason || "") ? (
+        <div className="fu-box">
+          <span className="fu-suggest-text">
+            The plan above does not treat this reply as an opt-out. If the customer asked you to stop, record it here so nothing further goes out.
+          </span>
+          <span className="fu-suggest-actions">
+            <button type="button" className="btn primary sm" disabled={busy}
+              onClick={() => log({ type: "optout" })}>They asked me to stop</button>
           </span>
         </div>
       ) : null}

@@ -320,7 +320,7 @@ UPLOAD_ENABLED = _register_upload_route()
 
 class PlanEventIn(BaseModel):
     day: date
-    type: str = Field(..., pattern="^(sent|reply|payment|resolved|reconsent)$")
+    type: str = Field(..., pattern="^(sent|reply|payment|resolved|reconsent|optout)$")
     text: str | None = Field(None, max_length=2000)   # reply text (classified); on reconsent an optional owner note, stored with the session, never parsed
     label: str | None = None                         # or pass an explicit label
     promise_date: date | None = None
@@ -350,7 +350,7 @@ async def next_action(req: PlanRequest):
     """Deterministic follow-up decision prototype. Sends nothing; the caller decides."""
     today = req.today or date.today()
     for e in req.events:
-        if e.type in ("resolved", "reconsent") and e.day > today:
+        if e.type in ("resolved", "reconsent", "optout") and e.day > today:
             raise HTTPException(422, f"{e.type} day cannot be in the future")
     evs = []
     for e in req.events:

@@ -52,7 +52,19 @@ def _norm(text: str) -> str:
     return _APOS.sub("'", text.lower()).replace("'", "")
 
 _RE_DISPUTE = r"\b(disput\w*|incorrect|wrong amount|not (our|my) invoice|never received (the )?(goods|service)|not delivered|overcharged|(invoice|bill|amount|charge) is wrong)\b"
-_RE_OPTOUT = r"\b(stop (emailing|contacting|sending)|do not (contact|email)|dont (email|contact)|unsubscribe|remove me|opt( me)?[ -]?out)\b|^\s*stop[.!\s]*$"
+_RE_OPTOUT = (r"\b(stop (emailing|contacting|calling|messaging|texting|sending)|"
+               r"do not (contact|email|call|message|text)|dont (email|contact|call|message|text)|"
+               r"unsubscribe|remove me|leave (me|us) alone|no (further|more) (reminders?|emails?|calls?|messages?|contact)|"
+               r"opt( me)?[ -]?out|stop (all|any) (contact|reminders?|emails?|calls?|messages?))\b|^\s*stop[.!\s]*$")
+# Unambiguous, whole-relationship opt-outs. These outrank the qualifier guards below:
+# "please stop emailing me about this invoice, we want to opt out of all reminders" is a
+# clear opt-out even though it names an invoice. A negated form ("we do not want to opt
+# out") is still blocked by _OPT_NEGATED before this is consulted.
+_RE_OPTOUT_STRONG = re.compile(
+    r"\bopt(ing)?( me)?[ -]?out\b|\bunsubscribe\w*\b|\bremove me\b|"
+    r"\bleave (me|us) alone\b|\bno (further|more) (reminders?|emails?|calls?|messages?|contact)\b|"
+    r"\bstop (all|any) (contact|reminders?|emails?|calls?|messages?)\b"
+)
 _PATTERNS = [
     (Label.DONT_CONTACT, _RE_OPTOUT),
     (Label.DISPUTE, _RE_DISPUTE),
@@ -70,13 +82,13 @@ _NEG_DISPUTE = re.compile(r"\bno disput\w*\b")
 # accountant") or one disputed invoice all need a human - never a sticky STOP.
 _OPT_NEGATED = re.compile(
     r"\b(do not|dont|does not|doesnt|will not|wont|would not|wouldnt|cannot|can not|cant|never)\s+"
-    r"(stop\b|opt(ing)?(\s+me)?[ -]?out|unsubscribe\w*)"
+    r"(\w+\s+){0,3}(stop\b|opt(ing)?(\s+me)?[ -]?out|unsubscribe\w*)"
     r"|\b(did not|didnt|does not|doesnt|do not|dont|never|not)\s+"
     r"(say|said|saying|ask|asked|asking|tell|told|telling|mean|meant|opting?(\s+me)?[ -]?out|unsubscribe\w*)\b"
     r"|\bdoes\s*not\s+mean\s+stop\b|\bdoesnt\s+mean\s+stop\b"
 )
 _OPT_QUALIFIED = re.compile(
-    r"\b(dont|do not|stop)\s+(email|mail|contact|message|send)\w*\b[^.!?;]{0,60}?\b("
+    r"\b(dont|do not|stop)\s+(email|mail|contact|messag\w*|text|call|send)\w*\b[^.!?;]{0,60}?\b("
     r"this (address|e?mail|number|invoice|bill)|that (address|e?mail|invoice|bill)|"
     r"(same|old|corrected) (invoice|bill|address|e?mail|copy)|"
     r"my other|work e?mail|personal e?mail|"
@@ -85,13 +97,24 @@ _OPT_QUALIFIED = re.compile(
     r"weekends?|weekdays?|at night|after hours)\b"
 )
 
+def _is_clear_optout(t: str) -> bool:
+    """True only for a whole-relationship opt-out. A negated opt-out ("I will not opt out")
+    never counts. A qualifier ("call me instead", "my accountant", "weekends") blocks the
+    weaker phrasing but not an explicit opt-out or unsubscribe."""
+    if _OPT_NEGATED.search(t):
+        return False
+    if _RE_OPTOUT_STRONG.search(t):
+        return True
+    return bool(re.search(_RE_OPTOUT, t)) and not _OPT_QUALIFIED.search(t)
+
+
 def reply_flags(text: str) -> frozenset:
     """Independent of the single returned label: a reply can carry BOTH a clear opt-out
     and a dispute. The planner uses these flags so dual-intent replies keep the
     no-contact sticky AND get a human for the dispute."""
     t = _norm(text)
     out = set()
-    if re.search(_RE_OPTOUT, t) and not (_OPT_NEGATED.search(t) or _OPT_QUALIFIED.search(t)):
+    if _is_clear_optout(t):
         out.add("optout")
     if re.search(_RE_DISPUTE, t) and not _NEG_DISPUTE.search(t):
         out.add("dispute")
@@ -106,7 +129,7 @@ def classify_reply(text: str) -> Label:
                 continue
             if label == Label.DISPUTE and _NEG_DISPUTE.search(t):
                 continue
-            if label == Label.DONT_CONTACT and (_OPT_NEGATED.search(t) or _OPT_QUALIFIED.search(t)):
+            if label == Label.DONT_CONTACT and not _is_clear_optout(t):
                 continue
             if label == Label.PROMISE and _NEG_PROMISE.search(t):
                 continue
@@ -203,8 +226,12 @@ def next_action(inv: Invoice, events: list[Event], today: date) -> Action:
     def _conflicts(restr, clearers):
         return any((restr[1].day <= c[1].day) != (restr[0] < c[0]) for c in clearers)
 
-    optout_pairs = [(i, e) for i, e in reply_pairs
-                    if e.label == Label.DONT_CONTACT or "optout" in e.flags]
+    # An owner-recorded opt-out ("optout") is a fact the business records, like
+    # reconsent, so it carries the same chronology rules and is only cleared by a
+    # later explicit re-consent.
+    optout_pairs = [(i, e) for i, e in indexed
+                    if e.type == "optout" or (e.type == "reply"
+                                              and (e.label == Label.DONT_CONTACT or "optout" in e.flags))]
     cleared_optouts = [o for o in optout_pairs if _clears(o, reconsents)]
     standing_optouts = [o for o in optout_pairs if not _clears(o, reconsents)]
     dispute_pairs = [(i, e) for i, e in reply_pairs
