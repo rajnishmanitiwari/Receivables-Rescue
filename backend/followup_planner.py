@@ -55,7 +55,8 @@ _RE_DISPUTE = r"\b(disput\w*|incorrect|wrong amount|not (our|my) invoice|never r
 _RE_OPTOUT = (r"\b(stop (emailing|contacting|calling|messaging|texting|sending)|"
                r"do not (contact|email|call|message|text)|dont (email|contact|call|message|text)|"
                r"unsubscribe|remove me|leave (me|us) alone|no (further|more) (reminders?|emails?|calls?|messages?|contact)|"
-               r"opt( me)?[ -]?out|stop (all|any) (contact|reminders?|emails?|calls?|messages?))\b|^\s*stop[.!\s]*$")
+               r"opt( me)?[ -]?out|stop (all|any) (contact|reminders?|emails?|calls?|messages?)|"
+               r"stop (all|any|it|everything))\b|^\s*(please|kindly|just)?\s*stop[.!\s]*$")
 # Unambiguous, whole-relationship opt-outs. These outrank the qualifier guards below:
 # "please stop emailing me about this invoice, we want to opt out of all reminders" is a
 # clear opt-out even though it names an invoice. A negated form ("we do not want to opt
@@ -88,7 +89,7 @@ _OPT_NEGATED = re.compile(
     r"|\bdoes\s*not\s+mean\s+stop\b|\bdoesnt\s+mean\s+stop\b"
 )
 _OPT_QUALIFIED = re.compile(
-    r"\b(dont|do not|stop)\s+(email|mail|contact|messag\w*|text|call|send)\w*\b[^.!?;]{0,60}?\b("
+    r"\b(dont|do not|stop)\s+(?:all\s+|any\s+)?(email|mail|contact|messag\w*|text|call|send)\w*\b[^.!?;]{0,60}?\b("
     r"this (address|e?mail|number|invoice|bill)|that (address|e?mail|invoice|bill)|"
     r"(same|old|corrected) (invoice|bill|address|e?mail|copy)|"
     r"my other|work e?mail|personal e?mail|"

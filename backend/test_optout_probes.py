@@ -109,6 +109,11 @@ CLEAR_OPTOUTS_WIDENED = [
  "no further reminders please",
  "we want to opt out of all reminders",
  "stop all reminders",
+ "Stop all",
+ "Stop all.",
+ "STOP ALL",
+ "please stop",
+ "stop it now",
 ]
 # The same wording, but qualified or negated, must stay a human decision.
 STILL_NOT_OPTOUT_WIDENED = [
@@ -119,6 +124,7 @@ STILL_NOT_OPTOUT_WIDENED = [
  "I will not opt out",
  "we do not want to opt out",
  "please do not stop sending reminders",
+ "stop all sending to my accountant",
 ]
 
 D = date(2026, 11, 18)
