@@ -127,6 +127,13 @@ STILL_NOT_OPTOUT_WIDENED = [
  "stop all sending to my accountant",
  "stop all emails to my accountant",
  "stop all emails to the old address",
+ # A place or a third party named after "to" is a qualifier, whatever the place is.
+ "stop all calls to the office",
+ "stop all calls to our Delhi branch",
+ "stop all emails to head office",
+ "stop all emails to the Delhi branch",
+ "stop all reminders to my team",
+ "no more emails to my accountant",
 ]
 
 D = date(2026, 11, 18)

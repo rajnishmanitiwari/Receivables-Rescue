@@ -87,6 +87,11 @@ _OPT_NEGATED = re.compile(
     r"(say|said|saying|ask|asked|asking|tell|told|telling|mean|meant|opting?(\s+me)?[ -]?out|unsubscribe\w*)\b"
     r"|\bdoes\s*not\s+mean\s+stop\b|\bdoesnt\s+mean\s+stop\b"
 )
+# "stop ... to my/our/the <anywhere>" points at a place or a third party, not at the
+# relationship with this contact: "stop all calls to the office", "stop emails to our
+# Delhi branch", "stop all reminders to my team". An enumerated list of places always
+# misses the next one, so the general form is a qualifier on its own.
+_RE_STOP_TO_SOMEONE = re.compile(r"\bto (my|our|the)\s+[a-z]")
 _OPT_QUALIFIED = re.compile(
     r"\b(dont|do not|stop)\s+(?:all\s+|any\s+)?(email|mail|contact|messag\w*|text|call|send)\w*\b[^.!?;]{0,60}?\b("
     r"this (address|e?mail|number|invoice|bill)|that (address|e?mail|invoice|bill)|"
@@ -94,7 +99,9 @@ _OPT_QUALIFIED = re.compile(
     r"my other|work e?mail|personal e?mail|"
     r"call me|call instead|phone|whatsapp|text me|sms|letter|instead|"
     r"accountant|bookkeeper|ca\b|chartered|finance team|accounts team|lawyer|advocate|"
+    r"office|branch|head office|department|desk|"
     r"weekends?|weekdays?|at night|after hours)\b"
+    r"|\bto (my|our|the)\s+[a-z]"
 )
 
 # The shortest replies are the ones people actually send: "stop", "stop all",
@@ -129,7 +136,9 @@ def _is_clear_optout(t: str) -> bool:
     if _OPT_NEGATED.search(t):
         return False
     if _RE_OPTOUT_STRONG.search(t):
-        return True
+        # An explicit opt-out still names a place sometimes ("no more emails to my
+        # accountant"), and then a person decides.
+        return not _RE_STOP_TO_SOMEONE.search(t)
     if _is_short_optout(t):
         return True
     return bool(re.search(_RE_OPTOUT, t)) and not _OPT_QUALIFIED.search(t)
@@ -151,8 +160,9 @@ def classify_reply(text: str) -> Label:
     """Keyword baseline with negation guards. Order matters: disputes and opt-outs win over 'paid'."""
     t = _norm(text)
     # A bare "stop", "stop all", "enough" carries no object for the patterns below
-    # to match, so it is settled here before the loop.
-    if not _OPT_NEGATED.search(t) and (_RE_OPTOUT_STRONG.search(t) or _is_short_optout(t)):
+    # to match, so it is settled here before the loop. The same guards apply: a
+    # negated or qualified form still falls through to a human.
+    if _is_clear_optout(t):
         return Label.DONT_CONTACT
     for label, pat in _PATTERNS:
         if re.search(pat, t):
