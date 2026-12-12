@@ -114,6 +114,10 @@ CLEAR_OPTOUTS_WIDENED = [
  "STOP ALL",
  "please stop",
  "stop it now",
+ # An explicit opt-out verb records itself even when the sentence also names a place.
+ "please unsubscribe me and stop all emails to my accountant",
+ "please opt me out and stop emailing my team",
+ "do not contact us again",
 ]
 # The same wording, but qualified or negated, must stay a human decision.
 STILL_NOT_OPTOUT_WIDENED = [
@@ -134,6 +138,10 @@ STILL_NOT_OPTOUT_WIDENED = [
  "stop all emails to the Delhi branch",
  "stop all reminders to my team",
  "no more emails to my accountant",
+ # Demonstratives are qualifiers too, whatever the device or desk is called.
+ "stop all calls to that number",
+ "stop all emails to that phone",
+ "stop all calls to that intercom",
 ]
 
 D = date(2026, 11, 18)

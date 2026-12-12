@@ -61,9 +61,16 @@ _RE_OPTOUT = (r"\b(stop (emailing|contacting|calling|messaging|texting|sending)|
 # "please stop emailing me about this invoice, we want to opt out of all reminders" is a
 # clear opt-out even though it names an invoice. A negated form ("we do not want to opt
 # out") is still blocked by _OPT_NEGATED before this is consulted.
-_RE_OPTOUT_STRONG = re.compile(
+# An explicit opt-out verb ends the relationship with this contact, so it records the
+# opt-out even when the same sentence also names a place: "please unsubscribe me and stop
+# all emails to my accountant" is a clear opt-out. A place only downgrades the weaker
+# "stop ..." and "no more ..." forms.
+_RE_OPTOUT_EXPLICIT = re.compile(
     r"\bopt(ing)?( me)?[ -]?out\b|\bunsubscribe\w*\b|\bremove me\b|"
-    r"\bleave (me|us) alone\b|\bno (further|more) (reminders?|emails?|calls?|messages?|contact)\b"
+    r"\bleave (me|us) alone\b|\b(do not|dont) contact (?!my\b|our\b|the\b|that\b|this\b)"
+)
+_RE_OPTOUT_STRONG = re.compile(
+    r"\bno (further|more) (reminders?|emails?|calls?|messages?|contact)\b"
 )
 _PATTERNS = [
     (Label.DONT_CONTACT, _RE_OPTOUT),
@@ -91,17 +98,17 @@ _OPT_NEGATED = re.compile(
 # relationship with this contact: "stop all calls to the office", "stop emails to our
 # Delhi branch", "stop all reminders to my team". An enumerated list of places always
 # misses the next one, so the general form is a qualifier on its own.
-_RE_STOP_TO_SOMEONE = re.compile(r"\bto (my|our|the)\s+[a-z]")
+_RE_STOP_TO_SOMEONE = re.compile(r"\bto (my|our|the|that|this)\s+[a-z]")
 _OPT_QUALIFIED = re.compile(
     r"\b(dont|do not|stop)\s+(?:all\s+|any\s+)?(email|mail|contact|messag\w*|text|call|send)\w*\b[^.!?;]{0,60}?\b("
-    r"this (address|e?mail|number|invoice|bill)|that (address|e?mail|invoice|bill)|"
+    r"this (address|e?mail|number|invoice|bill)|that (address|e?mail|number|invoice|bill)|"
     r"(same|old|corrected) (invoice|bill|address|e?mail|copy)|"
     r"my other|work e?mail|personal e?mail|"
     r"call me|call instead|phone|whatsapp|text me|sms|letter|instead|"
     r"accountant|bookkeeper|ca\b|chartered|finance team|accounts team|lawyer|advocate|"
     r"office|branch|head office|department|desk|"
     r"weekends?|weekdays?|at night|after hours)\b"
-    r"|\bto (my|our|the)\s+[a-z]"
+    r"|\bto (my|our|the|that|this)\s+[a-z]"
 )
 
 # The shortest replies are the ones people actually send: "stop", "stop all",
@@ -135,9 +142,10 @@ def _is_clear_optout(t: str) -> bool:
     weaker phrasing but not an explicit opt-out or unsubscribe."""
     if _OPT_NEGATED.search(t):
         return False
+    if _RE_OPTOUT_EXPLICIT.search(t):
+        return True
     if _RE_OPTOUT_STRONG.search(t):
-        # An explicit opt-out still names a place sometimes ("no more emails to my
-        # accountant"), and then a person decides.
+        # "no more emails to my accountant" names someone else, so a person decides.
         return not _RE_STOP_TO_SOMEONE.search(t)
     if _is_short_optout(t):
         return True
