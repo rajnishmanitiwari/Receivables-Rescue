@@ -353,3 +353,6 @@ table.data tbody tr:hover{background:var(--wash)}
 .payment-by-customer span{overflow-wrap:anywhere}
 .payment-actions{margin:10px 0 4px}
 .payment-record .hint{margin:0 0 12px}
+
+.session-activity li{overflow-wrap:anywhere}
+.activity-day{font-variant-numeric:tabular-nums;color:var(--muted)}

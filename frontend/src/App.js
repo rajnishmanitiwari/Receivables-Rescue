@@ -8,6 +8,15 @@ import { summarisePayments, paymentLogCsv } from "./paymentLog";
 const API = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
 const SYMBOLS = { INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED " };
 const TIER_CLASS = { reminder: "t-ok", firm: "t-warn", escalation: "t-hot", final: "t-crit" };
+// One line per update the user logs, in the order they logged it.
+const ACTIVITY_LABELS = {
+  sent: "Reminder marked as sent",
+  reply: "Reply received",
+  payment: "Payment received",
+  resolved: "Marked as reviewed",
+  reconsent: "New consent recorded",
+};
+
 const BLANK = { customer: "", invoice_no: "", amount: "", due_date: "", email: "", phone: "", confidence: "manual", date_assumed: false, date_assumed_reason: "", due_date_raw: "" };
 
 // Import notes about guessed dates are derived live from the rows, not kept
@@ -240,7 +249,7 @@ const KIND_PRESENT = {
   none:       { label: "Nothing to do",    cls: "t-ok" },
 };
 
-export function FollowUp({ m, sender, company, currency, onDecision, onPlanState, onPaymentRecorded }) {
+export function FollowUp({ m, sender, company, currency, onDecision, onPlanState, onPaymentRecorded, onEventLogged }) {
   const [events, setEvents] = useState([]);
   const [decision, setDecision] = useState(null);
   const [replyOpen, setReplyOpen] = useState(false);
@@ -320,6 +329,9 @@ export function FollowUp({ m, sender, company, currency, onDecision, onPlanState
     if (day > localIso(new Date())) { setErr("The reply date cannot be in the future."); return false; }
     const next = [...events, { ...e, id: nextEventId.current++, day }];
     setEvents(next);
+    // The card only shows a count, so the session needs one place that lists
+    // what was logged, in order, across every bill.
+    if (onEventLogged) onEventLogged({ type: e.type, day, amount: e.type === "payment" ? Number(e.amount) : undefined });
     if (e.type === "payment" && onPaymentRecorded) onPaymentRecorded(e.amount);
     decide(next);
     return true;
@@ -523,7 +535,7 @@ export function FollowUp({ m, sender, company, currency, onDecision, onPlanState
   );
 }
 
-export function MessageCard({ m, currency, sender, company, onPaymentRecorded }) {
+export function MessageCard({ m, currency, sender, company, onPaymentRecorded, onEventLogged }) {
   const [open, setOpen] = useState(false);
   const [channel, setChannel] = useState("whatsapp");
   const [fuDecision, setFuDecision] = useState(null);
@@ -585,7 +597,7 @@ export function MessageCard({ m, currency, sender, company, onPaymentRecorded })
               </div>
             </>
           )}
-          <FollowUp m={m} sender={sender} company={company} currency={currency} onDecision={setFuDecision} onPlanState={setPlanState} onPaymentRecorded={paymentRecorded} />
+          <FollowUp m={m} sender={sender} company={company} currency={currency} onDecision={setFuDecision} onPlanState={setPlanState} onPaymentRecorded={paymentRecorded} onEventLogged={onEventLogged ? (ev) => onEventLogged({ ...ev, customer: m.customer, invoice_no: m.invoice_no }) : undefined} />
         </div>
       </div>
     </div>
@@ -606,6 +618,8 @@ export default function App() {
   // verified date the money arrived.
   const recordPayment = useCallback((payment) => setPayments((prev) => [...prev, { ...payment, logged_on: localIso(new Date()) }]), []);
   const hasPayments = payments.length > 0;
+  const [activity, setActivity] = useState([]);
+  const logActivity = useCallback((entry) => setActivity((prev) => [...prev, entry]), []);
   const [showPaste, setShowPaste] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [showAssume, setShowAssume] = useState(false);
@@ -770,6 +784,7 @@ export default function App() {
       + (p.invoice_no ? " / " + p.invoice_no : "") + ": " + money(p.amount, p.currency) + " received"
       + (p.logged_on ? " (logged " + p.logged_on + ")" : ""));
     const totals = paymentSummary.totals.map((t) => "Total logged as received: " + money(t.total, t.currency)
+      + " in " + plural(t.count, "payment", "payments")
       + (paymentSummary.totals.length === 1 && paymentSummary.bills ? " across " + plural(paymentSummary.bills, "bill", "bills") : ""));
     // The card shows a subtotal per customer once more than one is involved;
     // copied text should agree with what is on screen.
@@ -780,6 +795,13 @@ export default function App() {
     return ["Payments logged this session (DueRise)", ...lines, ...totals, ...byCustomer,
       "This adds up what I entered this session. It is not a verified receipt or a reconciled balance."].join("\n");
   }, [payments, paymentSummary]);
+  const activityText = useMemo(() => activity.length
+    ? ["Updates I logged this session (DueRise)",
+      ...activity.map((a) => "- " + a.day + ": " + (a.customer || "Bill") + (a.invoice_no ? " / " + a.invoice_no : "")
+        + ": " + (ACTIVITY_LABELS[a.type] || a.type) + (a.type === "payment" && a.amount ? " " + money(a.amount, currency) : "")),
+      "This is what I entered in this session. Nothing was sent for me, and nothing is saved once I close the page."].join("\n")
+    : "", [activity, currency]);
+
   const downloadPayments = () => {
     const blob = new Blob([paymentCsv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -812,7 +834,7 @@ export default function App() {
   }, [rows]);  // eslint-disable-line react-hooks/exhaustive-deps
   const reset = () => {
     if (hasPayments && !window.confirm("Start a new session? This clears the payment log and follow-up history. It does not update your original bill amounts. Only enter outstanding balances in the new session.")) return;
-    setPayments([]); setPaste(""); abandonImports(); analysisRequest.current += 1; setBusy(false); setRows([]); setResult(null); setNotes([]); setError(""); };
+    setPayments([]); setActivity([]); setPaste(""); abandonImports(); analysisRequest.current += 1; setBusy(false); setRows([]); setResult(null); setNotes([]); setError(""); };
 
   return (
     <div className="page">
@@ -1022,9 +1044,20 @@ export default function App() {
               </div>
               {!hasPayments ? <p className="hint">Downloads and share text summarise the bills you entered, not collection forecasts or legal amounts. List order uses aging assumptions. Downloads mark formula-like text with [text]; that marker is part of the exported value.</p> : null}
               <div className="msgs">
-                {result.messages.map((m, i) => <MessageCard key={i} m={m} currency={currency} sender={sender} company={company} onPaymentRecorded={recordPayment} />)}
+                {result.messages.map((m, i) => <MessageCard key={i} m={m} currency={currency} sender={sender} company={company} onPaymentRecorded={recordPayment} onEventLogged={logActivity} />)}
               </div>
             </section>
+
+            {activity.length ? <section className="card session-activity" aria-label="What you logged this session">
+              <h2>What you logged this session</h2>
+              <ul>{activity.map((a, i) => <li key={i}>
+                <span className="activity-day">{a.day}</span>{" "}
+                {a.customer || "Bill"}{a.invoice_no ? " / " + a.invoice_no : ""}: {ACTIVITY_LABELS[a.type] || a.type}
+                {a.type === "payment" && a.amount ? " " + money(a.amount, currency) : ""}
+              </li>)}</ul>
+              <Copy text={activityText} label="Copy session history" />
+              <p className="hint">Every update you logged in this browser session, in the order you logged it. Nothing here is sent, and nothing is saved once you close the page.</p>
+            </section> : null}
 
             {!hasPayments ? <section className="card">
               <h2>By customer</h2>
