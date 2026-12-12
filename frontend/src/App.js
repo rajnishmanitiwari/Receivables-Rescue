@@ -1056,7 +1056,7 @@ export default function App() {
                 {a.type === "payment" && a.amount ? " " + money(a.amount, currency) : ""}
               </li>)}</ul>
               <Copy text={activityText} label="Copy session history" />
-              <p className="hint">Every update you logged in this browser session, in the order you logged it. Nothing here is sent, and nothing is saved once you close the page.</p>
+              <p className="hint">Every update you logged in this browser session, in the order you logged it. Nothing is sent for you, and nothing is saved once you close the page.</p>
             </section> : null}
 
             {!hasPayments ? <section className="card">
