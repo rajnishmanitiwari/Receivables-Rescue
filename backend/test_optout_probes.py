@@ -125,6 +125,8 @@ STILL_NOT_OPTOUT_WIDENED = [
  "we do not want to opt out",
  "please do not stop sending reminders",
  "stop all sending to my accountant",
+ "stop all emails to my accountant",
+ "stop all emails to the old address",
 ]
 
 D = date(2026, 11, 18)

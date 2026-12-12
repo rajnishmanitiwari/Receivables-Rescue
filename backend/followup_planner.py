@@ -63,8 +63,7 @@ _RE_OPTOUT = (r"\b(stop (emailing|contacting|calling|messaging|texting|sending)|
 # out") is still blocked by _OPT_NEGATED before this is consulted.
 _RE_OPTOUT_STRONG = re.compile(
     r"\bopt(ing)?( me)?[ -]?out\b|\bunsubscribe\w*\b|\bremove me\b|"
-    r"\bleave (me|us) alone\b|\bno (further|more) (reminders?|emails?|calls?|messages?|contact)\b|"
-    r"\bstop (all|any) (contact|reminders?|emails?|calls?|messages?)\b"
+    r"\bleave (me|us) alone\b|\bno (further|more) (reminders?|emails?|calls?|messages?|contact)\b"
 )
 _PATTERNS = [
     (Label.DONT_CONTACT, _RE_OPTOUT),
