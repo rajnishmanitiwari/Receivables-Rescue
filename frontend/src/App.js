@@ -49,6 +49,23 @@ export function customerNotes(rows) {
   return [missing + " bill(s) have no customer name. Type who owes you in the review table; we never guess it."];
 }
 
+// Copied session history. A note keeps its line breaks and its continuation
+// lines sit under the bullet, so a pasted reply stays readable.
+export function sessionHistoryText(activity, currency) {
+  if (!activity || !activity.length) return "";
+  const lines = activity.flatMap((a) => {
+    const head = "- " + a.day + ": " + (a.customer || "Bill") + (a.invoice_no ? " / " + a.invoice_no : "")
+      + ": " + (ACTIVITY_LABELS[a.type] || a.type)
+      + (a.type === "payment" && a.amount ? " " + money(a.amount, currency) : "");
+    if (!a.note) return [head];
+    const label = a.type === "reconsent" ? "Note: " : "What they wrote: ";
+    const [first, ...rest] = String(a.note).split("\n");
+    return [head, "  " + label + first, ...rest.map((line) => "  " + line)];
+  });
+  return ["Updates I logged this session (DueRise)", ...lines,
+    "This is what I logged in this session. Nothing was sent for me, and nothing is saved once I close the page."].join("\n");
+}
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export function money(n, cur = "INR") {
@@ -331,7 +348,8 @@ export function FollowUp({ m, sender, company, currency, onDecision, onPlanState
     setEvents(next);
     // The card only shows a count, so the session needs one place that lists
     // what was logged, in order, across every bill.
-    if (onEventLogged) onEventLogged({ type: e.type, day, amount: e.type === "payment" ? Number(e.amount) : undefined });
+    const note = typeof e.text === "string" && e.text.trim() ? e.text.trim() : undefined;
+    if (onEventLogged) onEventLogged({ type: e.type, day, note, amount: e.type === "payment" ? Number(e.amount) : undefined });
     if (e.type === "payment" && onPaymentRecorded) onPaymentRecorded(e.amount);
     decide(next);
     return true;
@@ -795,12 +813,7 @@ export default function App() {
     return ["Payments logged this session (DueRise)", ...lines, ...totals, ...byCustomer,
       "This adds up what I entered this session. It is not a verified receipt or a reconciled balance."].join("\n");
   }, [payments, paymentSummary]);
-  const activityText = useMemo(() => activity.length
-    ? ["Updates I logged this session (DueRise)",
-      ...activity.map((a) => "- " + a.day + ": " + (a.customer || "Bill") + (a.invoice_no ? " / " + a.invoice_no : "")
-        + ": " + (ACTIVITY_LABELS[a.type] || a.type) + (a.type === "payment" && a.amount ? " " + money(a.amount, currency) : "")),
-      "This is what I entered in this session. Nothing was sent for me, and nothing is saved once I close the page."].join("\n")
-    : "", [activity, currency]);
+  const activityText = useMemo(() => sessionHistoryText(activity, currency), [activity, currency]);
 
   const downloadPayments = () => {
     const blob = new Blob([paymentCsv], { type: "text/csv;charset=utf-8" });
@@ -1054,6 +1067,7 @@ export default function App() {
                 <span className="activity-day">{a.day}</span>{" "}
                 {a.customer || "Bill"}{a.invoice_no ? " / " + a.invoice_no : ""}: {ACTIVITY_LABELS[a.type] || a.type}
                 {a.type === "payment" && a.amount ? " " + money(a.amount, currency) : ""}
+                {a.note ? <div className="activity-note"><span className="activity-note-label">{a.type === "reconsent" ? "Note" : "What they wrote"}:</span> {a.note}</div> : null}
               </li>)}</ul>
               <Copy text={activityText} label="Copy session history" />
               <p className="hint">Every update you logged in this browser session, in the order you logged it. Nothing is sent for you, and nothing is saved once you close the page.</p>

@@ -356,3 +356,5 @@ table.data tbody tr:hover{background:var(--wash)}
 
 .session-activity li{overflow-wrap:anywhere}
 .activity-day{font-variant-numeric:tabular-nums;color:var(--muted)}
+.activity-note{color:var(--ink-2);font-size:13.5px;margin-top:2px;overflow-wrap:anywhere;white-space:pre-wrap}
+.activity-note-label{color:var(--muted)}
