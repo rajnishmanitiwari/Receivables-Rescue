@@ -51,6 +51,21 @@ PROBES = [
 
 # Reviewer's supplemental probes (18 Nov 2026), pinned verbatim: apostrophe-less,
 # curly-apostrophe, uppercase and cant/cannot negations, plus clear opt-out controls.
+# Bare, unpunctuated replies a person actually sends when they want you to stop.
+SHORT_OPTOUTS = [
+    "stop", "Stop.", "STOP!", "please stop", "please stop.", "no more", "No more!",
+    "stop it", "Stop it now", "enough", "Enough already.", "stop all", "Stop all.",
+    "that's enough", "cut it out", "ok stop", "just stop please",
+]
+# The same words inside a longer sentence keep their usual route.
+SHORT_OPTOUT_NOT = [
+    "stop by tomorrow to collect the cheque",
+    "no more delay on our side, payment is coming",
+    "enough stock to cover it",
+    "dont stop", "don't stop sending reminders", "we will not opt out",
+    "call me instead", "stop sending reminders on weekends",
+]
+
 SUPPLEMENT_NOT_OPTOUT = [
  "dont stop sending reminders",
  "pls dont stop sending",
@@ -133,6 +148,20 @@ class T(unittest.TestCase):
         # A re-consent recorded BEFORE the opt-out cannot clear it.
         still = next_action(INV, [Event(D, "reconsent"), Event(D + timedelta(days=2), "optout")], D + timedelta(days=4))
         self.assertEqual(still.kind, Kind.STOP)
+
+    def test_short_angry_replies_are_optouts(self):
+        # The shortest replies are the ones people actually send, and they carry no
+        # object for the patterns to match. A bare "Stop all" reached production as a
+        # chase, which is the worst failure this product can have.
+        for text in SHORT_OPTOUTS:
+            self.assertEqual(classify_reply(text), Label.DONT_CONTACT, text)
+            self.assertIn("optout", reply_flags(text), text)
+        for text in SHORT_OPTOUT_NOT:
+            self.assertNotIn("optout", reply_flags(text), text)
+        # A short opt-out after a sent reminder stops the chase outright.
+        a = next_action(INV, [Event(D, "sent", None, None, None, "firm"),
+                              Event(D + timedelta(days=2), "reply", classify_reply("Stop all"))], D + timedelta(days=4))
+        self.assertEqual(a.kind, Kind.STOP)
 
     def test_supplement_not_optout(self):
         for text in SUPPLEMENT_NOT_OPTOUT:

@@ -97,6 +97,31 @@ _OPT_QUALIFIED = re.compile(
     r"weekends?|weekdays?|at night|after hours)\b"
 )
 
+# The shortest replies are the ones people actually send: "stop", "stop all",
+# "enough", "no more". They carry no object and no punctuation, so the patterns
+# above miss them. After dropping politeness filler, a reply that is nothing but
+# one of these is a whole-relationship opt-out. A longer sentence ("stop by
+# tomorrow", "no more delay, payment is coming") is not in the set and keeps its
+# usual route, and a negated form is caught before this is consulted.
+_SHORT_OPTOUT_FILLER = frozenset({
+    "please", "pls", "plz", "kindly", "just", "now", "already", "thanks",
+    "thank", "you", "so", "and", "ok", "okay", "for", "again",
+})
+_SHORT_OPTOUT_CORE = frozenset({
+    "stop", "stop it", "stop this", "stop that", "stop all", "stop everything",
+    "stop all of this", "stop it now", "stop now", "enough", "enough already",
+    "thats enough", "that is enough", "no more", "no more please",
+    "cut it out", "quit it", "leave it",
+})
+_RE_SHORT_STRIP = re.compile(r"[^a-z0-9' ]+")
+
+
+def _is_short_optout(t: str) -> bool:
+    words = [w for w in _RE_SHORT_STRIP.sub(" ", t).split()
+             if w not in _SHORT_OPTOUT_FILLER]
+    return " ".join(words) in _SHORT_OPTOUT_CORE
+
+
 def _is_clear_optout(t: str) -> bool:
     """True only for a whole-relationship opt-out. A negated opt-out ("I will not opt out")
     never counts. A qualifier ("call me instead", "my accountant", "weekends") blocks the
@@ -104,6 +129,8 @@ def _is_clear_optout(t: str) -> bool:
     if _OPT_NEGATED.search(t):
         return False
     if _RE_OPTOUT_STRONG.search(t):
+        return True
+    if _is_short_optout(t):
         return True
     return bool(re.search(_RE_OPTOUT, t)) and not _OPT_QUALIFIED.search(t)
 
@@ -123,6 +150,10 @@ def reply_flags(text: str) -> frozenset:
 def classify_reply(text: str) -> Label:
     """Keyword baseline with negation guards. Order matters: disputes and opt-outs win over 'paid'."""
     t = _norm(text)
+    # A bare "stop", "stop all", "enough" carries no object for the patterns below
+    # to match, so it is settled here before the loop.
+    if not _OPT_NEGATED.search(t) and (_RE_OPTOUT_STRONG.search(t) or _is_short_optout(t)):
+        return Label.DONT_CONTACT
     for label, pat in _PATTERNS:
         if re.search(pat, t):
             if label == Label.PAID and _NEG_PAID.search(t):
