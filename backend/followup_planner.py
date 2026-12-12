@@ -67,8 +67,26 @@ _RE_OPTOUT = (r"\b(stop (emailing|contacting|calling|messaging|texting|sending)|
 # "stop ..." and "no more ..." forms.
 _RE_OPTOUT_EXPLICIT = re.compile(
     r"\bopt(ing)?( me)?[ -]?out\b|\bunsubscribe\w*\b|\bremove me\b|"
-    r"\bleave (me|us) alone\b|\b(do not|dont) contact (?!my\b|our\b|the\b|that\b|this\b)"
+    r"\bleave (me|us) alone\b|\b(do not|dont) contact\b"
 )
+# One predicate for "this points at someone or somewhere else", used by every path:
+# "stop emailing my colleague, email me", "stop all calls to that number",
+# "unsubscribe my accountant from your list". A redirect to another person or desk is
+# not a stop for this contact.
+_RE_NAMES_OTHER = re.compile(
+    r"\b(contact|email|call|mail|message|text|send|unsubscribe|opt)\w*\s+(my|our|the|that|this)\s+[a-z]"
+    r"|\bto (my|our|the|that|this)\s+[a-z]"
+)
+
+
+def _explicit_optout(t: str) -> bool:
+    """An explicit verb records the opt-out unless the verb's own object is a third
+    party: "unsubscribe my accountant from your list" is not a stop for this contact,
+    while "please unsubscribe me and stop all emails to my accountant" still is."""
+    for m in _RE_OPTOUT_EXPLICIT.finditer(t):
+        if not re.match(r"\s+(my|our|the|that|this)\s+[a-z]", t[m.end():m.end() + 40]):
+            return True
+    return False
 _RE_OPTOUT_STRONG = re.compile(
     r"\bno (further|more) (reminders?|emails?|calls?|messages?|contact)\b"
 )
@@ -98,16 +116,17 @@ _OPT_NEGATED = re.compile(
 # relationship with this contact: "stop all calls to the office", "stop emails to our
 # Delhi branch", "stop all reminders to my team". An enumerated list of places always
 # misses the next one, so the general form is a qualifier on its own.
-_RE_STOP_TO_SOMEONE = re.compile(r"\bto (my|our|the|that|this)\s+[a-z]")
+
 _OPT_QUALIFIED = re.compile(
     r"\b(dont|do not|stop)\s+(?:all\s+|any\s+)?(email|mail|contact|messag\w*|text|call|send)\w*\b[^.!?;]{0,60}?\b("
     r"this (address|e?mail|number|invoice|bill)|that (address|e?mail|number|invoice|bill)|"
     r"(same|old|corrected) (invoice|bill|address|e?mail|copy)|"
     r"my other|work e?mail|personal e?mail|"
-    r"call me|call instead|phone|whatsapp|text me|sms|letter|instead|"
+    r"call me|contact me|email me|write to me|reach me|call instead|phone|whatsapp|text me|sms|letter|instead|"
     r"accountant|bookkeeper|ca\b|chartered|finance team|accounts team|lawyer|advocate|"
     r"office|branch|head office|department|desk|"
     r"weekends?|weekdays?|at night|after hours)\b"
+    r"|\b(contact|email|call|mail|message|text|send|unsubscribe|opt)\w*\s+(my|our|the|that|this)\s+[a-z]"
     r"|\bto (my|our|the|that|this)\s+[a-z]"
 )
 
@@ -142,11 +161,11 @@ def _is_clear_optout(t: str) -> bool:
     weaker phrasing but not an explicit opt-out or unsubscribe."""
     if _OPT_NEGATED.search(t):
         return False
-    if _RE_OPTOUT_EXPLICIT.search(t):
+    if _explicit_optout(t):
         return True
     if _RE_OPTOUT_STRONG.search(t):
         # "no more emails to my accountant" names someone else, so a person decides.
-        return not _RE_STOP_TO_SOMEONE.search(t)
+        return not _RE_NAMES_OTHER.search(t)
     if _is_short_optout(t):
         return True
     return bool(re.search(_RE_OPTOUT, t)) and not _OPT_QUALIFIED.search(t)

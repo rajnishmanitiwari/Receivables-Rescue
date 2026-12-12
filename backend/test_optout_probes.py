@@ -118,6 +118,8 @@ CLEAR_OPTOUTS_WIDENED = [
  "please unsubscribe me and stop all emails to my accountant",
  "please opt me out and stop emailing my team",
  "do not contact us again",
+ "do not contact me",
+ "unsubscribe",
 ]
 # The same wording, but qualified or negated, must stay a human decision.
 STILL_NOT_OPTOUT_WIDENED = [
@@ -142,6 +144,14 @@ STILL_NOT_OPTOUT_WIDENED = [
  "stop all calls to that number",
  "stop all emails to that phone",
  "stop all calls to that intercom",
+ # A redirect to another person is not a stop for this contact, whatever the role is.
+ "do not contact my colleague, contact me",
+ "do not contact my boss, contact me",
+ "do not contact my team",
+ "do not contact my partner, contact me",
+ "do not contact my assistant, contact me",
+ "stop emailing my colleague, email me",
+ "unsubscribe my accountant from your list",
 ]
 
 D = date(2026, 11, 18)
