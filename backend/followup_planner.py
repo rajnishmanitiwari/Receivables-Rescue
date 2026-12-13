@@ -54,7 +54,9 @@ def _norm(text: str) -> str:
 _RE_DISPUTE = r"\b(disput\w*|incorrect|wrong amount|not (our|my) invoice|never received (the )?(goods|service)|not delivered|overcharged|(invoice|bill|amount|charge) is wrong)\b"
 _RE_OPTOUT = (r"\b(stop (emailing|contacting|calling|messaging|texting|sending)|"
                r"do not (contact|email|call|message|text)|dont (email|contact|call|message|text)|"
-               r"unsubscribe|remove me|leave (me|us) alone|no (further|more) (reminders?|emails?|calls?|messages?|contact)|"
+               r"unsubscribe|remove (me|us)|leave (me|us) alone|no (further|more) (reminders?|emails?|calls?|messages?|contact)|"
+               r"(^|[.!?]\s*|please\s+|do not\s+|dont\s+)(never|not ever) (contact|email|call|message|text) (me|us)\b|"
+               r"delete my (details|data|information)|"
                r"opt( me)?[ -]?out|stop (all|any) (contact|reminders?|emails?|calls?|messages?)|"
                r"stop (all|any|it|everything))\b|^\s*(please|kindly|just)?\s*stop[.!\s]*$")
 # Unambiguous, whole-relationship opt-outs. These outrank the qualifier guards below:
@@ -76,7 +78,48 @@ _RE_OPTOUT_EXPLICIT = re.compile(
 _RE_NAMES_OTHER = re.compile(
     r"\b(contact|email|call|mail|message|text|send|unsubscribe|opt)\w*\s+(my|our|the|that|this)\s+[a-z]"
     r"|\bto (my|our|the|that|this)\s+[a-z]"
+    r"|\b(at|on|to)\s+[\w.+-]+@[\w.-]+"          # an address
+    r"|\b(at|on|to)\s+\+?\d[\d\s-]{5,}"           # a phone number
+    r"|\b(email|contact|call|send|mail)\w*\s+[\w.+-]+@"   # the verb's own object
 )
+
+
+# An opt-out phrase only counts inside a directive frame. "you do not contact me
+# anymore", "you leave me alone for months" and "there are no more emails from you"
+# are the customer describing our silence, not asking for it, and the clause they sit
+# in opens with a subject pronoun or an existential.
+_SUBJECTS = frozenset({"you", "we", "they", "he", "she", "it"})
+# A subject immediately after one of these is inside a condition, not the subject of a
+# stop: "we will pay by the 20th unless you stop contacting us" is still a stop. Cause
+# and time conjunctions ("because you do not contact me", "while you leave me alone")
+# introduce complaints about our silence, so they are deliberately not here.
+_SUBORDINATORS = frozenset({"unless", "until", "till", "except"})
+_RE_VERB_ITSELF_IS_EXPLICIT = re.compile(
+    r"\bopt(ing)?( me)?[ -]?out\b|\bunsubscribe\w*\b|\bremove (me|us)\b|\bdelete my\b")
+_RE_TOKEN = re.compile(r"[a-z]+")
+
+
+def _complaint_frame(t: str, pos: int) -> bool:
+    """True when the words just before an opt-out phrase make it a description of our
+    own behaviour ("you leave me alone", "there are no more emails") rather than an
+    instruction to us."""
+    raw = t[max(0, pos - 40):pos].split()[-4:]
+    window = []
+    for chunk in raw:
+        words = _RE_TOKEN.findall(chunk)
+        window.append(words[-1] if words else "")
+    if not window:
+        return False
+    if window[-1] in ("is", "are", "was", "were") and len(window) >= 2 and window[-2] == "there":
+        return True
+    if window[-1] in _SUBJECTS:
+        return not (len(window) >= 2 and window[-2] in _SUBORDINATORS)
+    return False
+
+
+def _first_directive(pattern, t: str) -> bool:
+    # pattern is a compiled regex or a plain pattern string (_RE_OPTOUT is a string)
+    return any(not _complaint_frame(t, m.start()) for m in re.finditer(pattern, t))
 
 
 def _explicit_optout(t: str) -> bool:
@@ -84,8 +127,11 @@ def _explicit_optout(t: str) -> bool:
     party: "unsubscribe my accountant from your list" is not a stop for this contact,
     while "please unsubscribe me and stop all emails to my accountant" still is."""
     for m in _RE_OPTOUT_EXPLICIT.finditer(t):
-        if not re.match(r"\s+(my|our|the|that|this)\s+[a-z]", t[m.end():m.end() + 40]):
-            return True
+        if re.match(r"\s+(my|our|the|that|this)\s+[a-z]", t[m.end():m.end() + 40]):
+            continue
+        if _complaint_frame(t, m.start()) and not _RE_VERB_ITSELF_IS_EXPLICIT.search(m.group(0)):
+            continue
+        return True
     return False
 _RE_OPTOUT_STRONG = re.compile(
     r"\bno (further|more) (reminders?|emails?|calls?|messages?|contact)\b"
@@ -122,12 +168,13 @@ _OPT_QUALIFIED = re.compile(
     r"this (address|e?mail|number|invoice|bill)|that (address|e?mail|number|invoice|bill)|"
     r"(same|old|corrected) (invoice|bill|address|e?mail|copy)|"
     r"my other|work e?mail|personal e?mail|"
+    r"me (a|an|names)\b|"
     r"call me|contact me|email me|write to me|reach me|call instead|phone|whatsapp|text me|sms|letter|instead|"
     r"accountant|bookkeeper|ca\b|chartered|finance team|accounts team|lawyer|advocate|"
     r"office|branch|head office|department|desk|"
     r"weekends?|weekdays?|at night|after hours)\b"
-    r"|\b(contact|email|call|mail|message|text|send|unsubscribe|opt)\w*\s+(my|our|the|that|this)\s+[a-z]"
-    r"|\bto (my|our|the|that|this)\s+[a-z]"
+    r"|" + _RE_NAMES_OTHER.pattern +
+    r""
 )
 
 # The shortest replies are the ones people actually send: "stop", "stop all",
@@ -165,10 +212,10 @@ def _is_clear_optout(t: str) -> bool:
         return True
     if _RE_OPTOUT_STRONG.search(t):
         # "no more emails to my accountant" names someone else, so a person decides.
-        return not _RE_NAMES_OTHER.search(t)
+        return not _RE_NAMES_OTHER.search(t) and _first_directive(_RE_OPTOUT_STRONG, t)
     if _is_short_optout(t):
         return True
-    return bool(re.search(_RE_OPTOUT, t)) and not _OPT_QUALIFIED.search(t)
+    return _first_directive(_RE_OPTOUT, t) and not _OPT_QUALIFIED.search(t)
 
 
 def reply_flags(text: str) -> frozenset:

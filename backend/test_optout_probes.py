@@ -120,6 +120,12 @@ CLEAR_OPTOUTS_WIDENED = [
  "do not contact us again",
  "do not contact me",
  "unsubscribe",
+ "please remove us from all lists",
+ "never contact us again",
+ "never contact me again",
+ "please never contact me again",
+ "not ever contact me",
+ "delete my details",
 ]
 # The same wording, but qualified or negated, must stay a human decision.
 STILL_NOT_OPTOUT_WIDENED = [
@@ -152,6 +158,33 @@ STILL_NOT_OPTOUT_WIDENED = [
  "do not contact my assistant, contact me",
  "stop emailing my colleague, email me",
  "unsubscribe my accountant from your list",
+ # An address after "to" is a place, and "stop calling me a liar" is not a stop.
+ "please stop emailing invoices to accounts@acme.com",
+ "stop sending anything to billing@acme.com",
+ "stop calling me a liar",
+ # A complaint about our silence is a request for MORE contact, not a stop.
+ "you leave me alone for months",
+ "you do not contact me anymore",
+ "there are no more emails from you",
+ "you never contact me",
+ "you never call me",
+ "you never email me",
+ "you never message me about the invoice",
+ "they never contact us",
+ "you never contact me about the invoice, only when you want money",
+ # An address or a number is a place wherever it sits, including as the verb's object.
+ "stop emailing me at john@example.com",
+ "stop emailing billing@acme.com",
+ "stop contacting billing@acme.com",
+ "stop calling me at 9876543210",
+ # A cause or time conjunction introduces a complaint, not a conditional stop.
+ "because you do not contact me anymore I am switching suppliers",
+ "although you leave me alone for months I keep paying",
+ "if you do not contact me soon I will stop paying",
+ "even though you do not contact me anymore I still send payment",
+ "while you leave me alone my balance grows",
+ "since you leave me alone I never know what to pay",
+ "when you do not contact me I assume the invoice is settled",
 ]
 
 D = date(2026, 11, 18)
